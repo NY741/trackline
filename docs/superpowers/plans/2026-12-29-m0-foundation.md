@@ -27,7 +27,7 @@
   - `app` → everything in `src/`
 - Accessibility budget: WCAG 2.2 AA, text contrast ≥ 4.5:1 in both dark and light themes, visible `:focus-visible` rings, `prefers-reduced-motion` respected, **zero axe violations** on primary screens.
 - Performance budget: Initial JS (gzip) ≤ **180 KB** enforced by `size-limit`; Lighthouse Perf / A11y / Best Practices ≥ 95 and LCP < 1.5 s configured in `lighthouserc.json`.
-- Git workflow: **One branch and Pull Request per task**, Conventional Commits, squash-merged into `main` (`origin`: `https://github.com/NY741/trackline.git`). Note: on Windows machines where GitHub CLI was recently installed, invoke `gh` (or `"C:\Program Files\GitHub CLI\gh.exe"` if `gh` is not yet in the current shell's `PATH`).
+- Git workflow: **One branch and Pull Request per task targeting `dev`** (Conventional Commits, squash-merged into `dev`), followed by a **Milestone Release Pull Request (`dev → main`)** merged via merge commit (`--merge`, preserving branch ancestry across milestones) and tagged `v0.1.0` (`origin`: `https://github.com/NY741/trackline.git`). Note: on Windows machines where GitHub CLI was recently installed, invoke `gh` (or `"C:\Program Files\GitHub CLI\gh.exe"` if `gh` is not yet in the current shell's `PATH`).
 
 ## Review Focus
 
@@ -89,7 +89,7 @@
 - Create: `src/features/.gitkeep`
 
 **Interfaces:**
-- Consumes: none (first task on `main`).
+- Consumes: none (first task on `dev`, initialized from `main`).
 - Produces:
   - `parseHexColor(hex: string): readonly [number, number, number]` in `src/lib/contrast.ts`
   - `relativeLuminance(rgb: readonly [number, number, number]): number` in `src/lib/contrast.ts`
@@ -98,15 +98,17 @@
   - `App(): React.JSX.Element` (named export) in `src/app/App.tsx`
   - npm scripts in `package.json`: `dev`, `build`, `preview`, `typecheck`, `test`, `test:coverage`
 
-- [ ] **Step 1: Create branch `chore/m0-scaffold-tokens` from `main`**
+- [ ] **Step 1: Ensure `dev` exists on `origin` and create branch `chore/m0-scaffold-tokens` from `dev`**
 
 Run:
 ```powershell
 git checkout main
 git pull origin main
+git checkout -B dev
+git push -u origin dev
 git checkout -b chore/m0-scaffold-tokens
 ```
-Expected: Switched to a new branch `'chore/m0-scaffold-tokens'`.
+Expected: `dev` tracks `origin/dev`, and working tree switched to new branch `'chore/m0-scaffold-tokens'`.
 
 - [ ] **Step 2: Create `.gitignore`, `package.json`, TypeScript configs, Vite/Vitest configs, `index.html`, `src/test/setup.ts`, and empty layer `.gitkeep` anchors**
 
@@ -724,20 +726,20 @@ Expected:
 - `test:coverage` passes 5/5 tests across `contrast.test.ts` and `App.test.tsx` and meets all V8 coverage thresholds.
 - `build` outputs `dist/` cleanly.
 
-- [ ] **Step 8: Commit, push branch, and open Pull Request #1**
+- [ ] **Step 8: Commit, push branch, and open Pull Request #1 into `dev`**
 
 Run:
 ```powershell
 git add .gitignore package.json package-lock.json tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts vitest.config.ts index.html src/
 git commit -m "chore(scaffold): initialize Vite React 19 strict TS workspace and WCAG tokens"
 git push -u origin chore/m0-scaffold-tokens
-& "C:\Program Files\GitHub CLI\gh.exe" pr create --base main --head chore/m0-scaffold-tokens --title "chore(scaffold): initialize Vite React 19 strict TS workspace and WCAG tokens" --body "## What`n- Scaffold Vite 8 + React 19 + strict TypeScript 5.9 workspace`n- Add dark-first and light theme CSS custom-property tokens`n- Add WCAG 2.2 AA contrast ratio unit verification across all surface/text token pairs`n`n## How to test`n- npm run typecheck`n- npm run test:coverage`n- npm run build"
+& "C:\Program Files\GitHub CLI\gh.exe" pr create --base dev --head chore/m0-scaffold-tokens --title "chore(scaffold): initialize Vite React 19 strict TS workspace and WCAG tokens" --body "## What`n- Scaffold Vite 8 + React 19 + strict TypeScript 5.9 workspace`n- Add dark-first and light theme CSS custom-property tokens`n- Add WCAG 2.2 AA contrast ratio unit verification across all surface/text token pairs`n`n## How to test`n- npm run typecheck`n- npm run test:coverage`n- npm run build"
 ```
-Wait for review/checks and squash-merge PR #1 (or merge once verified before starting Task 2 from updated `main`):
+Squash-merge PR #1 into `dev` before starting Task 2 from updated `dev`:
 ```powershell
 & "C:\Program Files\GitHub CLI\gh.exe" pr merge --squash --delete-branch
-git checkout main
-git pull origin main
+git checkout dev
+git pull origin dev
 ```
 
 ---
@@ -765,12 +767,12 @@ git pull origin main
   - `.size-limit.json` enforcing `dist/assets/*.js` gzip ≤ `180 kB`
   - Husky hooks `.husky/pre-commit` and `.husky/commit-msg`
 
-- [ ] **Step 1: Create branch `chore/m0-quality-gates` from `main` and install lint, format, size-limit, and git-hook devDependencies**
+- [ ] **Step 1: Create branch `chore/m0-quality-gates` from `dev` and install lint, format, size-limit, and git-hook devDependencies**
 
 Run:
 ```powershell
-git checkout main
-git pull origin main
+git checkout dev
+git pull origin dev
 git checkout -b chore/m0-quality-gates
 npm install --save-dev eslint@^9.39.5 @eslint/js@^9.39.5 typescript-eslint@^8.79.0 eslint-plugin-boundaries@^7.4.5 eslint-import-resolver-typescript@^3.10.0 eslint-plugin-react-hooks@^7.1.1 eslint-plugin-jsx-a11y@^6.10.2 eslint-plugin-simple-import-sort@^14.0.0 eslint-config-prettier@^10.2.0 prettier@^3.5.3 size-limit@^14.3.0 @size-limit/file@^14.3.0 husky@^9.1.7 lint-staged@^15.5.0 @commitlint/cli@^21.3.0 @commitlint/config-conventional@^21.3.0
 ```
@@ -1244,20 +1246,20 @@ Expected:
 - `test:coverage` passes all tests including `src/lib/boundaries.test.ts` (11/11 tests green).
 - `size` reports initial gzipped JS bundle well under `180 kB` (expected ~60 kB).
 
-- [ ] **Step 6: Commit (exercising Husky pre-commit + commitlint hooks), push, and open Pull Request #2**
+- [ ] **Step 6: Commit (exercising Husky pre-commit + commitlint hooks), push, and open Pull Request #2 into `dev`**
 
 Run:
 ```powershell
 git add package.json package-lock.json eslint.config.mjs .prettierrc.json .prettierignore .size-limit.json commitlint.config.mjs .husky/ src/
 git commit -m "chore(quality): enforce architectural boundaries, lint, bundle budget, and git hooks"
 git push -u origin chore/m0-quality-gates
-& "C:\Program Files\GitHub CLI\gh.exe" pr create --base main --head chore/m0-quality-gates --title "chore(quality): enforce architectural boundaries, lint, bundle budget, and git hooks" --body "## What`n- Add ESLint 9 strict type-checked flat config + eslint-plugin-boundaries 7-layer policies`n- Add programmatic Vitest verification for boundary rules and Conventional Commits`n- Add Prettier, size-limit (180 kB gzip budget), Husky, lint-staged, and commitlint`n`n## How to test`n- npm run lint`n- npm run format:check`n- npm run test:coverage`n- npm run build && npm run size"
+& "C:\Program Files\GitHub CLI\gh.exe" pr create --base dev --head chore/m0-quality-gates --title "chore(quality): enforce architectural boundaries, lint, bundle budget, and git hooks" --body "## What`n- Add ESLint 9 strict type-checked flat config + eslint-plugin-boundaries 7-layer policies`n- Add programmatic Vitest verification for boundary rules and Conventional Commits`n- Add Prettier, size-limit (180 kB gzip budget), Husky, lint-staged, and commitlint`n`n## How to test`n- npm run lint`n- npm run format:check`n- npm run test:coverage`n- npm run build && npm run size"
 ```
-Squash-merge PR #2 once checks pass:
+Squash-merge PR #2 into `dev` once checks pass:
 ```powershell
 & "C:\Program Files\GitHub CLI\gh.exe" pr merge --squash --delete-branch
-git checkout main
-git pull origin main
+git checkout dev
+git pull origin dev
 ```
 
 ---
@@ -1283,12 +1285,12 @@ git pull origin main
   - `.github/workflows/ci.yml` with parallel jobs: `typecheck`, `lint`, `test`, `build`, `e2e`
   - `lighthouserc.json` asserting `>= 0.95` scores and `largest-contentful-paint < 1500`
 
-- [ ] **Step 1: Create branch `chore/m0-ci-e2e` from `main` and install Playwright + axe-core**
+- [ ] **Step 1: Create branch `chore/m0-ci-e2e` from `dev` and install Playwright + axe-core**
 
 Run:
 ```powershell
-git checkout main
-git pull origin main
+git checkout dev
+git pull origin dev
 git checkout -b chore/m0-ci-e2e
 npm install --save-dev @playwright/test@^1.66.1 @axe-core/playwright@^4.14.1
 npx playwright install chromium webkit
@@ -1431,9 +1433,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -1582,21 +1584,21 @@ npm run e2e
 ```
 Expected: All commands exit 0; Playwright passes 4/4 tests (2 specs × 2 browsers: Chromium + WebKit) with 0 axe violations.
 
-- [ ] **Step 5: Commit, push branch, open Pull Request #3, and verify GitHub Actions CI passes**
+- [ ] **Step 5: Commit, push branch, open Pull Request #3 into `dev`, and verify GitHub Actions CI passes**
 
 Run:
 ```powershell
 git add package.json package-lock.json tsconfig.node.json playwright.config.ts e2e/ lighthouserc.json .github/
 git commit -m "chore(ci): add Playwright axe E2E harness, Lighthouse budget, and GitHub Actions CI"
 git push -u origin chore/m0-ci-e2e
-& "C:\Program Files\GitHub CLI\gh.exe" pr create --base main --head chore/m0-ci-e2e --title "chore(ci): add Playwright axe E2E harness, Lighthouse budget, and GitHub Actions CI" --body "## What`n- Add Playwright Chromium + WebKit E2E suite with @axe-core/playwright WCAG 2.2 AA assertions in dark & light themes`n- Add GitHub Actions CI workflow (typecheck, lint, test, build + size-limit + Lighthouse CI, e2e)`n- Add Dependabot config and PR template`n`n## How to test`n- npm run build && npm run e2e"
+& "C:\Program Files\GitHub CLI\gh.exe" pr create --base dev --head chore/m0-ci-e2e --title "chore(ci): add Playwright axe E2E harness, Lighthouse budget, and GitHub Actions CI" --body "## What`n- Add Playwright Chromium + WebKit E2E suite with @axe-core/playwright WCAG 2.2 AA assertions in dark & light themes`n- Add GitHub Actions CI workflow (typecheck, lint, test, build + size-limit + Lighthouse CI, e2e)`n- Add Dependabot config and PR template`n`n## How to test`n- npm run build && npm run e2e"
 & "C:\Program Files\GitHub CLI\gh.exe" pr checks --watch
 ```
-Expected: All 5 GitHub Actions CI checks (`Typecheck`, `Lint & Format`, `Unit, Integration & Component Tests`, `Build, Bundle Budget & Lighthouse CI`, `Playwright E2E & Axe A11y`) turn green! Then squash-merge PR #3:
+Expected: All 5 GitHub Actions CI checks (`Typecheck`, `Lint & Format`, `Unit, Integration & Component Tests`, `Build, Bundle Budget & Lighthouse CI`, `Playwright E2E & Axe A11y`) turn green! Then squash-merge PR #3 into `dev`:
 ```powershell
 & "C:\Program Files\GitHub CLI\gh.exe" pr merge --squash --delete-branch
-git checkout main
-git pull origin main
+git checkout dev
+git pull origin dev
 ```
 
 ---
@@ -1623,12 +1625,12 @@ git pull origin main
 - Consumes: quality scripts and CI workflow URLs from Tasks 1–3.
 - Produces: complete M0 repository documentation (`LICENSE`, `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, ADRs `0001`–`0007`, `README.md`) verified against broken relative links or missing ADR sections by `src/lib/docs-integrity.test.ts`.
 
-- [ ] **Step 1: Create branch `docs/m0-foundation-docs` from `main` and write failing documentation integrity test (`src/lib/docs-integrity.test.ts`)**
+- [ ] **Step 1: Create branch `docs/m0-foundation-docs` from `dev` and write failing documentation integrity test (`src/lib/docs-integrity.test.ts`)**
 
 Run:
 ```powershell
-git checkout main
-git pull origin main
+git checkout dev
+git pull origin dev
 git checkout -b docs/m0-foundation-docs
 ```
 
@@ -1734,15 +1736,16 @@ Create `CONTRIBUTING.md`:
 ```markdown
 # Contributing to Trackline
 
-Trackline follows a strict, test-backed engineering workflow designed to keep `main` deployable at every commit.
+Trackline follows a strict, test-backed `feature -> dev -> main` workflow so `main` only receives completed, verified milestones.
 
 ## Branch & Pull Request Workflow
 
-1. Create a short-lived branch from `main` named after the change type:
+1. Create a short-lived task branch from **`dev`** named after the change type:
    - `feat/<topic>`, `fix/<topic>`, `test/<topic>`, `refactor/<topic>`, `chore/<topic>`, `docs/<topic>`
 2. Scope each branch to **one implementation-plan task**.
 3. Follow **TDD** (`red -> green -> refactor`) for `src/domain/`, `src/store/`, and `src/persistence/`, and include component/E2E tests in the same PR for UI work.
-4. Open a Pull Request using `.github/pull_request_template.md` and squash-merge once all CI checks pass.
+4. Open a Pull Request targeting **`dev`** using `.github/pull_request_template.md` and **squash-merge** once all CI checks pass.
+5. When a milestone (`M0`..`M8`) is complete on `dev`, open a release Pull Request from **`dev` → `main`**, merge with a **merge commit** (preserving shared Git ancestry between `dev` and `main`), and tag the milestone (`v0.1.0`..`v1.0.0`).
 
 ## Commit Conventions
 
@@ -2076,17 +2079,26 @@ npm run e2e
 ```
 Expected: All checks exit 0, including `src/lib/docs-integrity.test.ts` verifying every ADR and relative link in `README.md`.
 
-- [ ] **Step 5: Commit, push branch, open Pull Request #4, wait for green CI, and squash-merge**
+- [ ] **Step 5: Commit, push branch, open Pull Request #4 into `dev`, squash-merge, and promote `dev → main` for `v0.1.0`**
 
 Run:
 ```powershell
 git add LICENSE CONTRIBUTING.md README.md docs/ARCHITECTURE.md docs/adr/ src/lib/docs-integrity.test.ts
 git commit -m "docs(foundation): add architecture guide, ADRs 0001-0007, README, and contributing guide"
 git push -u origin docs/m0-foundation-docs
-& "C:\Program Files\GitHub CLI\gh.exe" pr create --base main --head docs/m0-foundation-docs --title "docs(foundation): add architecture guide, ADRs 0001-0007, README, and contributing guide" --body "## What`n- Add MIT LICENSE, CONTRIBUTING.md, docs/ARCHITECTURE.md, and engineering README.md`n- Record initial ADRs 0001 through 0007`n- Add docs-integrity Vitest check ensuring ADR sections and README links never rot`n`n## How to test`n- npm run test:coverage`n- npm run lint && npm run format:check"
+& "C:\Program Files\GitHub CLI\gh.exe" pr create --base dev --head docs/m0-foundation-docs --title "docs(foundation): add architecture guide, ADRs 0001-0007, README, and contributing guide" --body "## What`n- Add MIT LICENSE, CONTRIBUTING.md, docs/ARCHITECTURE.md, and engineering README.md`n- Record initial ADRs 0001 through 0007`n- Add docs-integrity Vitest check ensuring ADR sections and README links never rot`n`n## How to test`n- npm run test:coverage`n- npm run lint && npm run format:check"
 & "C:\Program Files\GitHub CLI\gh.exe" pr checks --watch
 & "C:\Program Files\GitHub CLI\gh.exe" pr merge --squash --delete-branch
+
+# Milestone M0 Release PR: dev -> main (merge commit to preserve branch ancestry)
+& "C:\Program Files\GitHub CLI\gh.exe" pr create --base main --head dev --title "chore(release): v0.1.0 — M0 Foundation" --body "## Milestone M0 Foundation`nPromotes verified M0 scaffold, WCAG tokens, enforced architectural boundaries, Playwright + axe CI, and ADRs 0001-0007 from dev to main."
+& "C:\Program Files\GitHub CLI\gh.exe" pr checks --watch
+& "C:\Program Files\GitHub CLI\gh.exe" pr merge --merge
 git checkout main
 git pull origin main
+git tag -a v0.1.0 -m "v0.1.0 — M0 Foundation"
+git push origin v0.1.0
+git checkout dev
+git pull origin dev
 ```
-Expected: `M0 Foundation` is 100% merged on `main` via 4 clean, green-CI Pull Requests, ready for the user to import `NY741/trackline` into Vercel and enable GitHub branch protection requiring the 5 CI status checks before starting `M1 Domain & Store`.
+Expected: `M0 Foundation` lands via 4 squash-merged task PRs into `dev`, followed by 1 milestone release PR (`dev → main`) tagged `v0.1.0` — ready for Vercel import and GitHub branch protection on `main` and `dev` before starting `M1 Domain & Store`.

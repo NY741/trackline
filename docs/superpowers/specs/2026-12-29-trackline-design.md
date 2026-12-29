@@ -411,18 +411,18 @@ Techniques: narrow Zustand selectors with shallow equality; memoized derived dat
 
 ## 13. Git Workflow
 
-- `main` always deployable; protected (no direct pushes, required checks).
-- Short-lived branches: `feat/…`, `fix/…`, `test/…`, `refactor/…`, `chore/…`, `docs/…`; one implementation-plan task per branch; merge within 1–3 days.
+- **`main` (production):** always deployable; protected (no direct pushes, required CI checks). Receives completed milestones via release PRs from `dev` (merged with a merge commit so `dev` and `main` keep common Git ancestry across milestones) and tagged (`v0.1.0` … `v1.0.0`) with a generated `CHANGELOG.md`.
+- **`dev` (integration):** active development branch; protected once CI lands in M0. Every task branches off `dev` and merges back into `dev`.
+- **Short-lived task branches:** `feat/…`, `fix/…`, `test/…`, `refactor/…`, `chore/…`, `docs/…`; one implementation-plan task per branch; merge into `dev` within 1–3 days.
 - **Conventional Commits** enforced by commitlint (Husky `commit-msg`); `pre-commit` runs lint-staged (Prettier + ESLint on staged files).
-- **PR for every task, even solo.** Squash-merge; PR title is the Conventional Commit.
+- **PR for every task into `dev`, even solo.** Squash-merge task PRs into `dev`; PR title is the Conventional Commit.
 - PR template: *What / Why / How to test / Screenshots or GIF / Checklist* (tests added, a11y checked, size budget ok, ADR added if a decision was made).
-- Milestone tags (`v0.1.0` …) with a generated `CHANGELOG.md`.
 
 ---
 
 ## 14. CI/CD
 
-`.github/workflows/ci.yml` on PRs and pushes to `main`:
+`.github/workflows/ci.yml` on PRs and pushes to `main` and `dev`:
 
 ```
 install (npm ci, cached) ─┬─ typecheck   (tsc --noEmit)
@@ -432,8 +432,8 @@ install (npm ci, cached) ─┬─ typecheck   (tsc --noEmit)
                           └─ e2e         (playwright chromium+webkit, axe; traces uploaded on failure)
 ```
 
-- All jobs are required status checks on `main`.
-- Vercel: preview deployment per PR, production on `main`.
+- All jobs are required status checks on `main` and `dev`.
+- Vercel: preview deployment per PR and on `dev`, production deployment on `main`.
 - Lighthouse CI runs against the Vercel preview URL; fails under budget.
 - Dependabot: weekly, grouped npm + GitHub Actions updates.
 
