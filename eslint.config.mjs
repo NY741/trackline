@@ -53,10 +53,14 @@ export default tseslint.config(
         { type: "persistence", pattern: "src/persistence" },
         { type: "ui", pattern: "src/ui" },
         { type: "lib", pattern: "src/lib" },
+        { type: "test-support", pattern: "src/test" },
       ],
       "boundaries/files": [
+        { pattern: "src/main.{ts,tsx}", category: "entry" },
+        { pattern: "src/styles/**", category: "style" },
         { pattern: "src/features/*/index.{ts,tsx}", category: "feature-entry" },
         { pattern: "src/**/*.test.{ts,tsx}", category: "test" },
+        { pattern: "src/test/**", category: "test" },
       ],
     },
     rules: {
@@ -83,6 +87,8 @@ export default tseslint.config(
         "error",
         {
           default: "disallow",
+          checkInternals: true,
+          checkUnknownLocals: true,
           policies: [
             {
               allow: {
@@ -154,6 +160,27 @@ export default tseslint.config(
               },
             },
             {
+              from: { file: { categories: "entry" } },
+              allow: {
+                to: [
+                  {
+                    element: {
+                      types: [
+                        "app",
+                        "feature",
+                        "domain",
+                        "store",
+                        "persistence",
+                        "ui",
+                        "lib",
+                      ],
+                    },
+                  },
+                  { file: { categories: "style" } },
+                ],
+              },
+            },
+            {
               disallow: { to: { file: { categories: "test" } } },
               message: "Production modules must never import test files.",
             },
@@ -168,15 +195,35 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
-          paths: [
-            { name: "react", message: "domain/ must remain pure TypeScript." },
-            { name: "react-dom", message: "domain/ must remain pure TypeScript." },
-            { name: "zustand", message: "domain/ must not depend on store libraries." },
+          patterns: [
             {
-              name: "dexie",
-              message: "domain/ must not depend on persistence libraries.",
+              group: [
+                "react",
+                "react/*",
+                "react-dom",
+                "react-dom/*",
+                "zustand",
+                "zustand/*",
+                "dexie",
+                "dexie/*",
+              ],
+              message:
+                "domain/ must remain pure TypeScript without React, store, or persistence dependencies.",
             },
           ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ExportDefaultDeclaration",
+          message: "Use named exports only (default exports are forbidden in src/).",
+        },
+        {
+          selector:
+            "ImportExpression[source.value=/^(react|react-dom|zustand|dexie)(\\/|$)/]",
+          message:
+            "Dynamic imports of React, store, or persistence packages are forbidden in domain/.",
         },
       ],
     },
