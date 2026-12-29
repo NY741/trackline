@@ -83,12 +83,9 @@ export function App(): JSX.Element {
               Local-first issue workspace initialized
             </h2>
           </div>
-          <p
-            className="m-0 text-xs"
-            style={{ color: "var(--color-text-secondary)" }}
-          >
-            Keyboard-first sprint and issue tracking with instant local
-            persistence and patch-based undo/redo.
+          <p className="m-0 text-xs" style={{ color: "var(--color-text-secondary)" }}>
+            Keyboard-first sprint and issue tracking with instant local persistence and
+            patch-based undo/redo.
           </p>
         </section>
       </main>

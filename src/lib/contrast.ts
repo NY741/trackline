@@ -19,9 +19,7 @@ function channelToLinear(channel: number): number {
     : ((normalized + 0.055) / 1.055) ** 2.4;
 }
 
-export function relativeLuminance(
-  rgb: readonly [number, number, number],
-): number {
+export function relativeLuminance(rgb: readonly [number, number, number]): number {
   const r = channelToLinear(rgb[0]);
   const g = channelToLinear(rgb[1]);
   const b = channelToLinear(rgb[2]);
