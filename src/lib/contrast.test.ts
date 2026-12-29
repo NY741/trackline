@@ -36,10 +36,7 @@ describe("WCAG 2.2 contrast utilities", () => {
   });
 
   it("verifies every dark and light theme text token achieves >= 4.5:1 against every surface token", () => {
-    const css = readFileSync(
-      resolve(process.cwd(), "src/styles/tokens.css"),
-      "utf8",
-    );
+    const css = readFileSync(resolve(process.cwd(), "src/styles/tokens.css"), "utf8");
     const darkTokens = extractThemeTokens(css, ":root");
     const lightTokens = extractThemeTokens(css, '[data-theme="light"]');
 
@@ -49,11 +46,15 @@ describe("WCAG 2.2 contrast utilities", () => {
     ] as const) {
       for (const surfaceKey of SURFACE_TOKENS) {
         const surfaceHex = tokens[surfaceKey];
-        expect(surfaceHex, `${themeName} missing ${surfaceKey}`).toBeDefined();
+        if (surfaceHex === undefined) {
+          throw new Error(`${themeName} missing ${surfaceKey}`);
+        }
         for (const textKey of TEXT_TOKENS) {
           const textHex = tokens[textKey];
-          expect(textHex, `${themeName} missing ${textKey}`).toBeDefined();
-          const ratio = contrastRatio(surfaceHex ?? "", textHex ?? "");
+          if (textHex === undefined) {
+            throw new Error(`${themeName} missing ${textKey}`);
+          }
+          const ratio = contrastRatio(surfaceHex, textHex);
           expect(
             ratio,
             `${themeName}: ${textKey} (${textHex}) on ${surfaceKey} (${surfaceHex}) was ${ratio.toFixed(2)}:1 (< 4.5:1)`,
