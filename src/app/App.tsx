@@ -50,7 +50,7 @@ export function App(): JSX.Element {
         <button
           type="button"
           onClick={handleToggleTheme}
-          className="min-h-6 text-xs px-2.5 py-1 rounded cursor-pointer"
+          className="min-h-6 text-xs px-2.5 py-1 rounded cursor-pointer transition-colors duration-150"
           style={{
             backgroundColor: "var(--color-bg-elevated)",
             color: "var(--color-text-primary)",

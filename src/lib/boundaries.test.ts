@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -23,6 +23,7 @@ describe("Architectural boundary rules & commit conventions", () => {
       "src/features/issues",
       "src/features/palette",
       "src/app",
+      "src/test",
     ];
     for (const dir of dirs) {
       mkdirSync(join(fixtureRoot, dir), { recursive: true });
@@ -33,6 +34,14 @@ describe("Architectural boundary rules & commit conventions", () => {
     writeFileSync(join(fixtureRoot, "src/ui/Button.ts"), "export const B = 1;\n");
     writeFileSync(join(fixtureRoot, "src/store/index.ts"), "export const S = 1;\n");
     writeFileSync(join(fixtureRoot, "src/persistence/db.ts"), "export const DB = 1;\n");
+    writeFileSync(
+      join(fixtureRoot, "src/app/App.test.ts"),
+      "export const TEST_HELPER = 1;\n",
+    );
+    writeFileSync(
+      join(fixtureRoot, "src/test/setup.ts"),
+      "export const TEST_SETUP = 1;\n",
+    );
     writeFileSync(
       join(fixtureRoot, "src/features/issues/internal.ts"),
       "export const SECRET = 1;\n",
@@ -140,5 +149,53 @@ describe("Architectural boundary rules & commit conventions", () => {
 
     expect(valid.valid).toBe(true);
     expect(invalid.valid).toBe(false);
+  });
+
+  it("forbids colocated production files and main entry from importing test files", async () => {
+    const colocatedErrors = await lintFile(
+      "src/app/BadColocated.ts",
+      'import { TEST_HELPER } from "./App.test.ts";\nexport const C = TEST_HELPER;\n',
+    );
+    expect(colocatedErrors.some((e) => e.startsWith("boundaries/dependencies:"))).toBe(
+      true,
+    );
+
+    const setupErrors = await lintFile(
+      "src/app/BadSetup.ts",
+      'import { TEST_SETUP } from "../test/setup.ts";\nexport const ST = TEST_SETUP;\n',
+    );
+    expect(setupErrors.some((e) => e.startsWith("boundaries/dependencies:"))).toBe(
+      true,
+    );
+
+    const entryErrors = await lintFile(
+      "src/main.ts",
+      'import { TEST_HELPER } from "./app/App.test.ts";\nexport const M = TEST_HELPER;\n',
+    );
+    expect(entryErrors.some((e) => e.startsWith("boundaries/dependencies:"))).toBe(
+      true,
+    );
+  });
+
+  it("forbids domain from importing restricted package subpaths or dynamic imports", async () => {
+    const subpathErrors = await lintFile(
+      "src/domain/bad-subpath.ts",
+      'import { createStore } from "zustand/vanilla";\nexport const ZS = createStore;\n',
+    );
+    expect(subpathErrors.some((e) => e.startsWith("no-restricted-imports:"))).toBe(
+      true,
+    );
+
+    const dynamicErrors = await lintFile(
+      "src/domain/bad-dynamic.ts",
+      'export const loadReact = () => import("react");\n',
+    );
+    expect(dynamicErrors.some((e) => e.startsWith("no-restricted-syntax:"))).toBe(true);
+  });
+
+  it("scopes size-limit initial JS budget strictly to entry chunks rather than lazy chunks", () => {
+    const raw = readFileSync(resolve(process.cwd(), ".size-limit.json"), "utf8");
+    const parsed = JSON.parse(raw) as { path: string }[];
+    expect(parsed[0]?.path).toBe("dist/assets/entry-*.js");
   });
 });
