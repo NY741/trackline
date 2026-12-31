@@ -29,6 +29,11 @@ test.describe("M0 accessibility & keyboard smoke checks", () => {
 
     await page.keyboard.press("Enter");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    const lightToggleButton = page.getByRole("button", {
+      name: /switch to dark theme/i,
+    });
+    await expect(lightToggleButton).toHaveCSS("background-color", "rgb(241, 243, 247)");
+    await expect(lightToggleButton).toHaveCSS("color", "rgb(17, 19, 24)");
 
     const lightResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(lightResults.passes.length).toBeGreaterThan(0);
@@ -48,9 +53,14 @@ test.describe("M0 accessibility & keyboard smoke checks", () => {
     expect(Number.parseFloat(normalDuration)).toBeGreaterThan(0.1);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const reducedDuration = await toggleButton.evaluate(
-      (el) => window.getComputedStyle(el).transitionDuration,
-    );
-    expect(Number.parseFloat(reducedDuration)).toBeLessThanOrEqual(0.001);
+    await expect
+      .poll(async () =>
+        Number.parseFloat(
+          await toggleButton.evaluate(
+            (el) => window.getComputedStyle(el).transitionDuration,
+          ),
+        ),
+      )
+      .toBeLessThanOrEqual(0.001);
   });
 });
