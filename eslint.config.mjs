@@ -229,6 +229,18 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/domain/ids.ts"],
+    rules: {
+      "@typescript-eslint/consistent-type-assertions": [
+        "error",
+        {
+          assertionStyle: "as",
+          objectLiteralTypeAssertions: "never",
+        },
+      ],
+    },
+  },
+  {
     files: ["**/*.test.{ts,tsx}", "e2e/**/*.ts"],
     rules: {
       "@typescript-eslint/consistent-type-assertions": "off",

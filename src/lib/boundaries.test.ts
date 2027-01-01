@@ -198,4 +198,22 @@ describe("Architectural boundary rules & commit conventions", () => {
     const parsed = JSON.parse(raw) as { path: string }[];
     expect(parsed[0]?.path).toBe("dist/assets/entry-*.js");
   });
+
+  it("allows branded-id type assertions only in src/domain/ids.ts and forbids them elsewhere", async () => {
+    const allowedIdsErrors = await lintFile(
+      "src/domain/ids.ts",
+      'export type IssueId = string & { readonly __brand: "IssueId" };\nexport function brand(raw: string): IssueId {\n  return raw as IssueId;\n}\n',
+    );
+    expect(allowedIdsErrors).toEqual([]);
+
+    const forbiddenDomainCastErrors = await lintFile(
+      "src/domain/bad-cast.ts",
+      'export const BAD = "x" as string;\n',
+    );
+    expect(
+      forbiddenDomainCastErrors.some((e) =>
+        e.startsWith("@typescript-eslint/consistent-type-assertions:"),
+      ),
+    ).toBe(true);
+  });
 });
