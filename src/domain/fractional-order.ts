@@ -18,8 +18,10 @@ export function initialOrderKey(): string {
   return generateKeyBetween(null, null);
 }
 
+const BASE_62_PATTERN = /^[0-9A-Za-z]+$/;
+
 export function isValidOrderKey(key: string): boolean {
-  if (key.length === 0) {
+  if (!BASE_62_PATTERN.test(key)) {
     return false;
   }
   try {

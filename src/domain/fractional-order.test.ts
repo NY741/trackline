@@ -74,6 +74,15 @@ describe("Fractional ordering", () => {
     expect(isValidOrderKey("")).toBe(false);
     expect(isValidOrderKey("a00")).toBe(false);
     expect(isValidOrderKey("invalid!")).toBe(false);
+    expect(isValidOrderKey("a!")).toBe(false);
+    expect(isValidOrderKey("a0!")).toBe(false);
+    expect(isValidOrderKey("a0\u1234")).toBe(false);
+
+    const nonBase62Bound = betweenOrderKeys("a0\u1234", "a0z");
+    expect(nonBase62Bound.ok).toBe(false);
+    if (!nonBase62Bound.ok) {
+      expect(nonBase62Bound.error.code).toBe("INVALID_ORDER_KEY");
+    }
 
     const inverted = betweenOrderKeys("a1", "a0");
     expect(inverted.ok).toBe(false);
