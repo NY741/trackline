@@ -2,11 +2,12 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { uiStore } from "../store/index.ts";
 import { App } from "./App.tsx";
 
 describe("App foundation shell", () => {
   beforeEach(() => {
-    document.documentElement.setAttribute("data-theme", "dark");
+    uiStore.getState().setTheme("dark");
   });
 
   it("renders semantic landmarks and issue key preview", () => {

@@ -1,22 +1,17 @@
-import { type JSX, useState } from "react";
+import { type JSX, useLayoutEffect } from "react";
 
-type Theme = "dark" | "light";
-
-function readInitialTheme(): Theme {
-  return document.documentElement.getAttribute("data-theme") === "light"
-    ? "light"
-    : "dark";
-}
+import { type Theme, useUiStore } from "../store/ui-store.ts";
 
 export function App(): JSX.Element {
-  const [theme, setTheme] = useState<Theme>(readInitialTheme);
+  const theme = useUiStore((state) => state.theme);
+  const toggleTheme = useUiStore((state) => state.toggleTheme);
+  const syncThemeFromDom = useUiStore((state) => state.syncThemeFromDom);
+
+  useLayoutEffect(() => {
+    syncThemeFromDom();
+  }, [syncThemeFromDom]);
 
   const nextTheme: Theme = theme === "dark" ? "light" : "dark";
-
-  function handleToggleTheme(): void {
-    document.documentElement.setAttribute("data-theme", nextTheme);
-    setTheme(nextTheme);
-  }
 
   return (
     <div
@@ -49,7 +44,9 @@ export function App(): JSX.Element {
         </div>
         <button
           type="button"
-          onClick={handleToggleTheme}
+          onClick={() => {
+            toggleTheme();
+          }}
           className="min-h-6 text-xs px-2.5 py-1 rounded cursor-pointer transition-colors duration-150"
           style={{
             backgroundColor: "var(--color-bg-elevated)",

@@ -5,7 +5,7 @@
 
 **Local-first, keyboard-driven issue & sprint tracker** built with React 19 and strict TypeScript — featuring a 10,000-row virtualized list view, accessible drag-and-drop Kanban board, `Cmd+K` command palette, patch-based universal undo/redo, typed URL filter state, and resilient IndexedDB persistence.
 
-> **Project status:** Milestone 0 (`M0 Foundation`) complete — strict TypeScript, WCAG 2.2 AA token verification, enforced 7-layer `eslint-plugin-boundaries` architecture, Playwright + axe-core CI, and ADRs 0001–0007 are live. Follow implementation progress in [2026-12-29-trackline-design.md](./docs/superpowers/specs/2026-12-29-trackline-design.md).
+> **Project status:** Milestone 1 (`M1 Domain & Store`) complete — pure TypeScript domain entities, branded IDs, Zod v4 workspace invariant schemas, fractional ordering, v1 mutation commands, and the Zustand + Immer 100-step coalescing patch undo/redo store are live. Follow implementation progress in [2026-12-29-trackline-design.md](./docs/superpowers/specs/2026-12-29-trackline-design.md).
 
 ---
 
