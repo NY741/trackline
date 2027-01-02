@@ -260,4 +260,75 @@ describe("Patch history & change extraction", () => {
     expect(expiredHistory.past).toHaveLength(2);
     expect(expiredHistory.future).toHaveLength(0);
   });
+
+  it("truncates history.future from the first conflicting entry onward for both ID and key collisions", () => {
+    const withChainedFuture = {
+      past: [],
+      future: [
+        {
+          label: "Independent earlier redo",
+          patches: [
+            {
+              op: "replace" as const,
+              path: ["issues", ISS_2, "priority"],
+              value: "low",
+            },
+          ],
+          inversePatches: [
+            {
+              op: "replace" as const,
+              path: ["issues", ISS_2, "priority"],
+              value: "none",
+            },
+          ],
+          issueIds: [ISS_2],
+          timestamp: 100,
+        },
+        {
+          label: "Conflicting create TRK-1",
+          patches: [
+            {
+              op: "add" as const,
+              path: ["issues", ISS_1],
+              value: { id: ISS_1, key: "TRK-1" },
+            },
+          ],
+          inversePatches: [{ op: "remove" as const, path: ["issues", ISS_1] }],
+          issueIds: [ISS_1],
+          timestamp: 200,
+        },
+        {
+          label: "Subsequent dependent redo",
+          patches: [
+            {
+              op: "replace" as const,
+              path: ["issues", ISS_2, "priority"],
+              value: "high",
+            },
+          ],
+          inversePatches: [
+            {
+              op: "replace" as const,
+              path: ["issues", ISS_2, "priority"],
+              value: "low",
+            },
+          ],
+          issueIds: [ISS_2],
+          timestamp: 300,
+        },
+      ],
+    };
+
+    const prunedByKey = pruneConflictingHistory(
+      withChainedFuture,
+      new Set(),
+      new Set(["TRK-1"]),
+    );
+    expect(prunedByKey.future.map((e) => e.label)).toEqual([
+      "Independent earlier redo",
+    ]);
+
+    const prunedFromZero = pruneConflictingHistory(withChainedFuture, new Set([ISS_2]));
+    expect(prunedFromZero.future).toHaveLength(0);
+  });
 });

@@ -175,18 +175,60 @@ export function pushHistoryEntry(
   };
 }
 
+function patchHasConflictingIssueKey(
+  patch: Patch,
+  remoteIssueKeys: ReadonlySet<string>,
+): boolean {
+  if (patch.path.length !== 2 || patch.path[0] !== "issues") {
+    return false;
+  }
+  if (!("value" in patch)) {
+    return false;
+  }
+  const candidate: unknown = patch.value;
+  return (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    "key" in candidate &&
+    typeof candidate.key === "string" &&
+    remoteIssueKeys.has(candidate.key)
+  );
+}
+
 export function pruneConflictingHistory(
   history: HistoryStacks,
   remoteIssueIds: ReadonlySet<IssueId>,
+  remoteIssueKeys?: ReadonlySet<string>,
 ): HistoryStacks {
-  if (remoteIssueIds.size === 0) {
+  const keysToCheck =
+    remoteIssueKeys !== undefined && remoteIssueKeys.size > 0
+      ? remoteIssueKeys
+      : undefined;
+  if (remoteIssueIds.size === 0 && keysToCheck === undefined) {
     return history;
   }
-  const hasNoOverlap = (entry: HistoryEntry): boolean =>
-    !entry.issueIds.some((id) => remoteIssueIds.has(id));
 
+  const hasConflict = (entry: HistoryEntry): boolean => {
+    if (entry.issueIds.some((id) => remoteIssueIds.has(id))) {
+      return true;
+    }
+    if (keysToCheck === undefined) {
+      return false;
+    }
+    return (
+      entry.patches.some((patch) => patchHasConflictingIssueKey(patch, keysToCheck)) ||
+      entry.inversePatches.some((patch) =>
+        patchHasConflictingIssueKey(patch, keysToCheck),
+      )
+    );
+  };
+
+  const firstFutureConflictIdx = history.future.findIndex(hasConflict);
   return {
-    past: history.past.filter(hasNoOverlap),
-    future: history.future.filter(hasNoOverlap),
+    past: history.past.filter((entry) => !hasConflict(entry)),
+    future:
+      firstFutureConflictIdx === -1
+        ? history.future
+        : history.future.slice(0, firstFutureConflictIdx),
   };
 }
