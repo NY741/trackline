@@ -1,3 +1,4 @@
+import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -13,13 +14,14 @@ import {
   replaceAllDataCommand,
   updateIssueCommand,
 } from "../domain/index.ts";
-import { createDataStore } from "./data-store.ts";
+import { createDataStore, dataStore, useDataStore } from "./data-store.ts";
 import type { StoreChangeEvent } from "./history.ts";
 
 const ISS_1 = brandIssueId("iss-1");
 const ISS_2 = brandIssueId("iss-2");
 const ISS_3 = brandIssueId("iss-3");
 const LBL_BUG = brandLabelId("lbl-bug");
+const LBL_UX = brandLabelId("lbl-ux");
 
 describe("Zustand + Immer patch dataStore", () => {
   it("dispatches commands, emits change events, undoes and redoes mutations, and ignores no-ops", () => {
@@ -317,5 +319,80 @@ describe("Zustand + Immer patch dataStore", () => {
     expect(store.getState().data.issues[brandIssueId("iss-5")]).toBeUndefined();
     store.getState().undo();
     expect(store.getState().data.issues[brandIssueId("iss-5")]?.key).toBe("TRK-5");
+  });
+
+  it("handles default clock, empty undo, label undo/replace, invalid hydrate, status updates, no-op remote changes, and useDataStore hook", () => {
+    const store = createDataStore();
+    expect(store.getState().undo()).toBe(false);
+
+    const events: StoreChangeEvent[] = [];
+    store.getState().subscribeToChanges((ev) => {
+      events.push(ev);
+    });
+
+    // Default Date.now() clock works when clock option is omitted
+    expect(
+      store.getState().dispatch(createLabelCommand, {
+        id: LBL_BUG,
+        name: "Bug",
+        color: "red",
+      }),
+    ).toBe(true);
+    expect(store.getState().lastMutation?.timestamp).toBeGreaterThan(0);
+
+    // Undo label creation emits deletedLabelIds
+    expect(store.getState().undo()).toBe(true);
+    expect(events.at(-1)?.deletedLabelIds).toEqual([LBL_BUG]);
+
+    // replaceAll with added and removed labels populates changedLabelIds and deletedLabelIds
+    store.getState().dispatch(createLabelCommand, {
+      id: LBL_BUG,
+      name: "Bug",
+      color: "red",
+    });
+    const replacementWithNewLabel = createEmptyDataState();
+    createLabelCommand.run(replacementWithNewLabel, {
+      id: LBL_UX,
+      name: "UX",
+      color: "blue",
+    });
+    store.getState().dispatch(replaceAllDataCommand, {
+      data: replacementWithNewLabel,
+      reason: "Replace labels",
+    });
+    expect(events.at(-1)).toEqual({
+      changedIssueIds: [],
+      deletedIssueIds: [],
+      changedLabelIds: [LBL_UX],
+      deletedLabelIds: [LBL_BUG],
+      isFullReplace: true,
+    });
+
+    // Empty remote changes payload is a silent no-op
+    const dataBeforeEmptyRemote = store.getState().data;
+    const eventsBeforeEmptyRemote = events.length;
+    store.getState().applyRemoteChanges({
+      upsertedIssues: [],
+      deletedIssueIds: [],
+    });
+    expect(store.getState().data).toBe(dataBeforeEmptyRemote);
+    expect(events).toHaveLength(eventsBeforeEmptyRemote);
+
+    // setStatus transitions store status
+    store.getState().setStatus("memory-only");
+    expect(store.getState().status).toBe("memory-only");
+
+    // Corrupted DataState fails hydrate validation and sets status to "error"
+    const invalidData = {
+      ...createEmptyDataState(),
+      nextIssueNumber: 0,
+    };
+    const hydrateResult = store.getState().hydrate(invalidData);
+    expect(hydrateResult.ok).toBe(false);
+    expect(store.getState().status).toBe("error");
+
+    // useDataStore subscribes to the singleton dataStore via React renderHook
+    const { result } = renderHook(() => useDataStore((state) => state.status));
+    expect(result.current).toBe(dataStore.getState().status);
   });
 });

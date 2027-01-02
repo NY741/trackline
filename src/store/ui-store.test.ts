@@ -52,5 +52,27 @@ describe("Ephemeral UI Zustand store", () => {
     expect(ui.getState().closeTopOverlayOrSelection()).toBe(true);
     expect(ui.getState().selectedIssueIds).toEqual([]);
     expect(ui.getState().closeTopOverlayOrSelection()).toBe(false);
+
+    // selectIssueRange fallback when anchor or target is outside visibleOrder
+    ui.getState().setFocusedIssue(null);
+    ui.getState().selectIssueRange(ID_4, [ID_1, ID_2]);
+    expect(ui.getState().selectedIssueIds).toEqual([ID_4]);
+    expect(ui.getState().selectionAnchorId).toBe(ID_4);
+
+    // createUiStore reads initial theme from document.documentElement when initialTheme is omitted
+    const prevTheme = document.documentElement.getAttribute("data-theme");
+    try {
+      document.documentElement.setAttribute("data-theme", "light");
+      expect(createUiStore().getState().theme).toBe("light");
+
+      document.documentElement.setAttribute("data-theme", "dark");
+      expect(createUiStore().getState().theme).toBe("dark");
+    } finally {
+      if (prevTheme === null) {
+        document.documentElement.removeAttribute("data-theme");
+      } else {
+        document.documentElement.setAttribute("data-theme", prevTheme);
+      }
+    }
   });
 });

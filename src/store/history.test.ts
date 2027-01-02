@@ -167,5 +167,50 @@ describe("Patch history & change extraction", () => {
     const pruned = pruneConflictingHistory(withFuture, new Set([ISS_1]));
     expect(pruned.past.map((e) => e.label)).toEqual(["Keep ISS_2"]);
     expect(pruned.future).toHaveLength(0);
+
+    // Empty remoteIssueIds set returns the original history reference unchanged
+    expect(pruneConflictingHistory(withFuture, new Set())).toBe(withFuture);
+  });
+
+  it("extracts changedLabelIds and deletedLabelIds on full replace and incremental label mutations", () => {
+    const prev = createEmptyDataState();
+    createLabelCommand.run(prev, { id: LBL_1, name: "Bug", color: "red" });
+
+    const next = createEmptyDataState();
+    createLabelCommand.run(next, { id: LBL_2, name: "UX", color: "blue" });
+
+    const fullReplaceEvent = extractChangeEvent(prev, next, [], true);
+    expect(fullReplaceEvent).toEqual({
+      changedIssueIds: [],
+      deletedIssueIds: [],
+      changedLabelIds: [LBL_2],
+      deletedLabelIds: [LBL_1],
+      isFullReplace: true,
+    });
+
+    const [withLabel, addLabelPatches, removeLabelInversePatches] = produceWithPatches<
+      DataState,
+      DataState
+    >(createEmptyDataState(), (draft) => {
+      createLabelCommand.run(draft, { id: LBL_1, name: "Bug", color: "red" });
+    });
+
+    const addEvent = extractChangeEvent(
+      createEmptyDataState(),
+      withLabel,
+      addLabelPatches,
+      false,
+    );
+    expect(addEvent.changedLabelIds).toEqual([LBL_1]);
+    expect(addEvent.deletedLabelIds).toEqual([]);
+
+    const removeEvent = extractChangeEvent(
+      withLabel,
+      createEmptyDataState(),
+      removeLabelInversePatches,
+      false,
+    );
+    expect(removeEvent.changedLabelIds).toEqual([]);
+    expect(removeEvent.deletedLabelIds).toEqual([LBL_1]);
   });
 });
