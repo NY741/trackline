@@ -213,4 +213,51 @@ describe("Patch history & change extraction", () => {
     expect(removeEvent.changedLabelIds).toEqual([]);
     expect(removeEvent.deletedLabelIds).toEqual([LBL_1]);
   });
+
+  it("stops coalescing after COALESCE_WINDOW_MS and clears any non-empty future stack on push", () => {
+    let history = createEmptyHistory();
+    history = pushHistoryEntry(
+      history,
+      {
+        label: "Update TRK-1",
+        patches: [{ op: "replace", path: ["issues", ISS_1, "title"], value: "AB" }],
+        inversePatches: [
+          { op: "replace", path: ["issues", ISS_1, "title"], value: "A" },
+        ],
+        issueIds: [ISS_1],
+        timestamp: 1_000,
+        coalesceKey: `${ISS_1}:title`,
+      },
+      true,
+    );
+
+    const expiredHistory = pushHistoryEntry(
+      {
+        past: history.past,
+        future: [
+          {
+            label: "Stale redo",
+            patches: [],
+            inversePatches: [],
+            issueIds: [ISS_2],
+            timestamp: 900,
+          },
+        ],
+      },
+      {
+        label: "Update TRK-1",
+        patches: [{ op: "replace", path: ["issues", ISS_1, "title"], value: "ABC" }],
+        inversePatches: [
+          { op: "replace", path: ["issues", ISS_1, "title"], value: "AB" },
+        ],
+        issueIds: [ISS_1],
+        timestamp: 1_000 + COALESCE_WINDOW_MS + 1,
+        coalesceKey: `${ISS_1}:title`,
+      },
+      true,
+    );
+
+    expect(expiredHistory.past).toHaveLength(2);
+    expect(expiredHistory.future).toHaveLength(0);
+  });
 });

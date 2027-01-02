@@ -15,7 +15,7 @@ import {
   updateIssueCommand,
 } from "../domain/index.ts";
 import { createDataStore, dataStore, useDataStore } from "./data-store.ts";
-import type { StoreChangeEvent } from "./history.ts";
+import { COALESCE_WINDOW_MS, type StoreChangeEvent } from "./history.ts";
 
 const ISS_1 = brandIssueId("iss-1");
 const ISS_2 = brandIssueId("iss-2");
@@ -394,5 +394,153 @@ describe("Zustand + Immer patch dataStore", () => {
     // useDataStore subscribes to the singleton dataStore via React renderHook
     const { result } = renderHook(() => useDataStore((state) => state.status));
     expect(result.current).toBe(dataStore.getState().status);
+  });
+
+  it("splits coalescing after COALESCE_WINDOW_MS without endCoalesce and clears non-empty future on new dispatch", () => {
+    let now = 5_000;
+    const store = createDataStore({
+      initialStatus: "ready",
+      clock: () => now,
+    });
+
+    store.getState().dispatch(createIssueCommand, {
+      id: ISS_1,
+      title: "A",
+      now,
+    });
+
+    now = 5_200;
+    store.getState().dispatch(updateIssueCommand, {
+      id: ISS_1,
+      patch: { title: "AB" },
+      now,
+    });
+
+    // Advance past COALESCE_WINDOW_MS without calling endCoalesce()
+    now = 5_200 + COALESCE_WINDOW_MS + 1;
+    store.getState().dispatch(updateIssueCommand, {
+      id: ISS_1,
+      patch: { title: "ABC" },
+      now,
+    });
+
+    expect(store.getState().history.past).toHaveLength(3);
+    expect(store.getState().undo()).toBe(true);
+    expect(store.getState().data.issues[ISS_1]?.title).toBe("AB");
+    expect(store.getState().history.future).toHaveLength(1);
+
+    // Dispatching a new command clears the non-empty future stack
+    now += 100;
+    store.getState().dispatch(updateIssueCommand, {
+      id: ISS_1,
+      patch: { title: "ABD" },
+      now,
+    });
+    expect(store.getState().history.future).toHaveLength(0);
+  });
+
+  it("prunes conflicting entries from history.future and ignores stale remote nextIssueNumber", () => {
+    let now = 1_000;
+    const store = createDataStore({
+      initialStatus: "ready",
+      clock: () => now,
+    });
+
+    store.getState().dispatch(createIssueCommand, {
+      id: ISS_1,
+      title: "First",
+      now,
+    });
+    now = 1_100;
+    store.getState().dispatch(createIssueCommand, {
+      id: ISS_2,
+      title: "Second",
+      now,
+    });
+    now = 1_200;
+    store.getState().dispatch(updateIssueCommand, {
+      id: ISS_1,
+      patch: { priority: "high" },
+      now,
+    });
+    now = 1_300;
+    store.getState().dispatch(updateIssueCommand, {
+      id: ISS_2,
+      patch: { priority: "low" },
+      now,
+    });
+
+    // Move both updates to history.future
+    expect(store.getState().undo()).toBe(true);
+    expect(store.getState().undo()).toBe(true);
+    expect(store.getState().history.future).toHaveLength(2);
+    expect(store.getState().data.nextIssueNumber).toBe(3);
+
+    const remoteIss1 = store.getState().data.issues[ISS_1];
+    if (!remoteIss1) throw new Error("Missing ISS_1");
+    store.getState().applyRemoteChanges({
+      upsertedIssues: [
+        { ...remoteIss1, title: "Remote Tab B update", updatedAt: 2_000 },
+      ],
+      deletedIssueIds: [],
+      nextIssueNumber: 2, // stale compared to local 3
+    });
+
+    expect(store.getState().data.nextIssueNumber).toBe(3);
+    expect(store.getState().history.future).toHaveLength(1);
+    expect(store.getState().history.future[0]?.issueIds).toEqual([ISS_2]);
+  });
+
+  it("preserves monotonic nextIssueNumber across undo and redo after remote createIssue", () => {
+    const now = 1_000;
+    const store = createDataStore({
+      initialStatus: "ready",
+      clock: () => now,
+    });
+
+    // Tab A creates TRK-1 (nextIssueNumber: 1 -> 2)
+    store.getState().dispatch(createIssueCommand, {
+      id: ISS_1,
+      title: "Tab A issue",
+      now,
+    });
+    expect(store.getState().data.nextIssueNumber).toBe(2);
+    expect(parseDataState(store.getState().data).ok).toBe(true);
+
+    // Tab B creates TRK-2 and syncs nextIssueNumber: 3
+    store.getState().applyRemoteChanges({
+      upsertedIssues: [
+        {
+          id: ISS_2,
+          key: "TRK-2",
+          title: "Tab B issue",
+          description: "",
+          status: "backlog",
+          priority: "none",
+          labelIds: [],
+          assigneeId: null,
+          sprintId: null,
+          order: "a0",
+          createdAt: 1_100,
+          updatedAt: 1_100,
+        },
+      ],
+      deletedIssueIds: [],
+      nextIssueNumber: 3,
+    });
+    expect(store.getState().data.nextIssueNumber).toBe(3);
+    expect(parseDataState(store.getState().data).ok).toBe(true);
+
+    // Tab A undoes TRK-1 creation -> TRK-2 still exists, so nextIssueNumber must stay >= 3
+    expect(store.getState().undo()).toBe(true);
+    expect(store.getState().data.issues[ISS_1]).toBeUndefined();
+    expect(store.getState().data.nextIssueNumber).toBeGreaterThanOrEqual(3);
+    expect(parseDataState(store.getState().data).ok).toBe(true);
+
+    // Tab A redoes TRK-1 creation -> TRK-2 still exists, so nextIssueNumber must stay >= 3
+    expect(store.getState().redo()).toBe(true);
+    expect(store.getState().data.issues[ISS_1]?.key).toBe("TRK-1");
+    expect(store.getState().data.nextIssueNumber).toBeGreaterThanOrEqual(3);
+    expect(parseDataState(store.getState().data).ok).toBe(true);
   });
 });

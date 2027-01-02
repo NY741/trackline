@@ -11,6 +11,7 @@ import {
   type IssueId,
   ok,
   parseDataState,
+  parseIssueKeyNumber,
   type Result,
 } from "../domain/index.ts";
 import {
@@ -66,6 +67,22 @@ export interface CreateDataStoreOptions {
 }
 
 export type DataStoreApi = StoreApi<StoreState>;
+
+function ensureMonotonicNextIssueNumber(data: DataState): DataState {
+  let maxKeyNum = 0;
+  for (const issue of Object.values(data.issues)) {
+    const parsed = parseIssueKeyNumber(issue.key);
+    if (parsed.ok && parsed.value > maxKeyNum) {
+      maxKeyNum = parsed.value;
+    }
+  }
+  if (data.nextIssueNumber <= maxKeyNum) {
+    return produce<DataState, DataState>(data, (draft) => {
+      draft.nextIssueNumber = maxKeyNum + 1;
+    });
+  }
+  return data;
+}
 
 export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi {
   const clock = options?.clock ?? (() => Date.now());
@@ -169,7 +186,8 @@ export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi 
       }
 
       coalesceWindowOpen = false;
-      const nextData = applyPatches(current.data, [...entry.inversePatches]);
+      const patchedData = applyPatches(current.data, [...entry.inversePatches]);
+      const nextData = ensureMonotonicNextIssueNumber(patchedData);
       const changeEvent = extractChangeEvent(
         current.data,
         nextData,
@@ -196,7 +214,8 @@ export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi 
       }
 
       coalesceWindowOpen = false;
-      const nextData = applyPatches(current.data, [...entry.patches]);
+      const patchedData = applyPatches(current.data, [...entry.patches]);
+      const nextData = ensureMonotonicNextIssueNumber(patchedData);
       const changeEvent = extractChangeEvent(
         current.data,
         nextData,
