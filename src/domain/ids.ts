@@ -8,14 +8,19 @@ export type SprintId = string & { readonly __brand: "SprintId" };
 export const ISSUE_KEY_PREFIX = "TRK" as const;
 const ENTITY_ID_MAX_LENGTH = 64;
 const ISSUE_KEY_PATTERN = /^TRK-([1-9]\d*)$/;
+const FORBIDDEN_ENTITY_IDS = new Set(["__proto__", "constructor", "prototype"]);
 
 export function isValidEntityIdToken(trimmed: string): boolean {
-  if (trimmed.length === 0 || trimmed.length > ENTITY_ID_MAX_LENGTH) {
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > ENTITY_ID_MAX_LENGTH ||
+    FORBIDDEN_ENTITY_IDS.has(trimmed)
+  ) {
     return false;
   }
   for (let i = 0; i < trimmed.length; i += 1) {
     const code = trimmed.charCodeAt(i);
-    if (code <= 0x20 || code === 0x7f || /\s/.test(trimmed[i] ?? "")) {
+    if (code <= 0x20 || (code >= 0x7f && code <= 0x9f) || /\s/.test(trimmed[i] ?? "")) {
       return false;
     }
   }

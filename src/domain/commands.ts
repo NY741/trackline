@@ -92,6 +92,13 @@ export interface ReplaceAllDataPayload {
   readonly reason?: string | undefined;
 }
 
+function getOwnIssue(
+  issues: Readonly<Record<IssueId, Issue>>,
+  id: IssueId,
+): Issue | undefined {
+  return Object.hasOwn(issues, id) ? issues[id] : undefined;
+}
+
 function pluralizeIssues(count: number): string {
   return `${String(count)} ${count === 1 ? "issue" : "issues"}`;
 }
@@ -283,7 +290,8 @@ const ISSUE_PATCH_KEYS: readonly (keyof IssuePatch)[] = [
 
 export const updateIssueCommand: Command<UpdateIssuePayload> = {
   type: "issue/update",
-  label: (payload, state) => `Update ${state?.issues[payload.id]?.key ?? payload.id}`,
+  label: (payload, state) =>
+    `Update ${(state !== undefined ? getOwnIssue(state.issues, payload.id)?.key : undefined) ?? payload.id}`,
   coalesceKey: (payload) => {
     const definedKeys = ISSUE_PATCH_KEYS.filter(
       (key) => payload.patch[key] !== undefined,
@@ -299,7 +307,7 @@ export const updateIssueCommand: Command<UpdateIssuePayload> = {
     return undefined;
   },
   run: (draft, payload) => {
-    const issue = draft.issues[payload.id];
+    const issue = getOwnIssue(draft.issues, payload.id);
     if (issue === undefined || !isValidEpochMs(payload.now)) {
       return;
     }
@@ -322,9 +330,9 @@ export const updateIssueCommand: Command<UpdateIssuePayload> = {
 export const moveIssueCommand: Command<MoveIssuePayload> = {
   type: "issue/move",
   label: (payload, state) =>
-    `Move ${state?.issues[payload.id]?.key ?? payload.id} to ${STATUS_LABELS[payload.status]}`,
+    `Move ${(state !== undefined ? getOwnIssue(state.issues, payload.id)?.key : undefined) ?? payload.id} to ${STATUS_LABELS[payload.status]}`,
   run: (draft, payload) => {
-    const issue = draft.issues[payload.id];
+    const issue = getOwnIssue(draft.issues, payload.id);
     if (
       issue === undefined ||
       !isValidOrderKey(payload.order) ||
@@ -361,7 +369,7 @@ export const bulkUpdateIssuesCommand: Command<BulkUpdateIssuesPayload> = {
     for (const id of payload.ids) {
       if (seen.has(id)) continue;
       seen.add(id);
-      const found = draft.issues[id];
+      const found = getOwnIssue(draft.issues, id);
       if (found !== undefined && payload.now >= found.createdAt) {
         uniqueTargets.push(found);
       }
@@ -415,7 +423,7 @@ export const bulkMoveIssuesCommand: Command<BulkMoveIssuesPayload> = {
     const targetSet = new Set<IssueId>();
     for (const id of payload.ids) {
       if (targetSet.has(id)) continue;
-      const issue = draft.issues[id];
+      const issue = getOwnIssue(draft.issues, id);
       if (issue !== undefined && payload.now >= issue.createdAt) {
         targetSet.add(id);
         targets.push(issue);
@@ -460,7 +468,8 @@ export const bulkMoveIssuesCommand: Command<BulkMoveIssuesPayload> = {
 
 export const deleteIssueCommand: Command<DeleteIssuePayload> = {
   type: "issue/delete",
-  label: (payload, state) => `Delete ${state?.issues[payload.id]?.key ?? payload.id}`,
+  label: (payload, state) =>
+    `Delete ${(state !== undefined ? getOwnIssue(state.issues, payload.id)?.key : undefined) ?? payload.id}`,
   run: (draft, payload) => {
     if (!Object.hasOwn(draft.issues, payload.id)) {
       return;

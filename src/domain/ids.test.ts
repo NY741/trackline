@@ -29,6 +29,14 @@ describe("Branded IDs, issue keys, and sprint queries", () => {
     expect(parseIssueId("x".repeat(65)).ok).toBe(false);
   });
 
+  it("rejects prototype-property keys and C1 control characters in entity IDs", () => {
+    expect(parseIssueId("__proto__").ok).toBe(false);
+    expect(parseLabelId("constructor").ok).toBe(false);
+    expect(parseMemberId("prototype").ok).toBe(false);
+    expect(parseSprintId("bad\u0085id").ok).toBe(false);
+    expect(parseIssueId("bad\u009fid").ok).toBe(false);
+  });
+
   it("formats and parses TRK-N issue keys strictly", () => {
     expect(formatIssueKey(1)).toBe("TRK-1");
     expect(formatIssueKey(123)).toBe("TRK-123");

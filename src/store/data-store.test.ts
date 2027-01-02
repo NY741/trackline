@@ -459,14 +459,14 @@ describe("Zustand + Immer patch dataStore", () => {
     });
     now = 1_200;
     store.getState().dispatch(updateIssueCommand, {
-      id: ISS_1,
-      patch: { priority: "high" },
+      id: ISS_2,
+      patch: { priority: "low" },
       now,
     });
     now = 1_300;
     store.getState().dispatch(updateIssueCommand, {
-      id: ISS_2,
-      patch: { priority: "low" },
+      id: ISS_1,
+      patch: { priority: "high" },
       now,
     });
 
@@ -541,6 +541,107 @@ describe("Zustand + Immer patch dataStore", () => {
     expect(store.getState().redo()).toBe(true);
     expect(store.getState().data.issues[ISS_1]?.key).toBe("TRK-1");
     expect(store.getState().data.nextIssueNumber).toBeGreaterThanOrEqual(3);
+    expect(parseDataState(store.getState().data).ok).toBe(true);
+  });
+
+  it("prunes undone issue/create from future and advances nextIssueNumber when remote upserts an issue reusing that key", () => {
+    const now = 1_000;
+    const store = createDataStore({
+      initialStatus: "ready",
+      clock: () => now,
+    });
+
+    // Tab A creates ISS_1 (TRK-1) and immediately undoes it
+    expect(
+      store.getState().dispatch(createIssueCommand, {
+        id: ISS_1,
+        title: "Tab A undone issue",
+        now,
+      }),
+    ).toBe(true);
+    expect(store.getState().undo()).toBe(true);
+    expect(store.getState().data.issues[ISS_1]).toBeUndefined();
+    expect(store.getState().data.nextIssueNumber).toBe(1);
+    expect(store.getState().history.future).toHaveLength(1);
+
+    // Tab B creates ISS_2 reusing TRK-1 and syncs without explicit nextIssueNumber
+    store.getState().applyRemoteChanges({
+      upsertedIssues: [
+        {
+          id: ISS_2,
+          key: "TRK-1",
+          title: "Tab B issue reusing TRK-1",
+          description: "",
+          status: "backlog",
+          priority: "none",
+          labelIds: [],
+          assigneeId: null,
+          sprintId: null,
+          order: "a0",
+          createdAt: 1_100,
+          updatedAt: 1_100,
+        },
+      ],
+      deletedIssueIds: [],
+    });
+
+    expect(store.getState().data.nextIssueNumber).toBe(2);
+    expect(store.getState().history.future).toHaveLength(0);
+    expect(store.getState().redo()).toBe(false);
+    expect(parseDataState(store.getState().data).ok).toBe(true);
+  });
+
+  it("clears history.future and aborts redo() if applying the redo patch would create duplicate issue keys", () => {
+    const now = 1_000;
+    const store = createDataStore({
+      initialStatus: "ready",
+      clock: () => now,
+    });
+
+    store.getState().dispatch(createIssueCommand, {
+      id: ISS_1,
+      title: "Existing TRK-1",
+      now,
+    });
+
+    // Inject a stale redo entry that inserts ISS_2 with duplicate key TRK-1
+    store.setState((prev) => ({
+      history: {
+        past: prev.history.past,
+        future: [
+          {
+            label: "Create TRK-1",
+            patches: [
+              {
+                op: "add",
+                path: ["issues", ISS_2],
+                value: {
+                  id: ISS_2,
+                  key: "TRK-1",
+                  title: "Duplicate key issue",
+                  description: "",
+                  status: "backlog",
+                  priority: "none",
+                  labelIds: [],
+                  assigneeId: null,
+                  sprintId: null,
+                  order: "a1",
+                  createdAt: 1_100,
+                  updatedAt: 1_100,
+                },
+              },
+            ],
+            inversePatches: [{ op: "remove", path: ["issues", ISS_2] }],
+            issueIds: [ISS_2],
+            timestamp: 1_100,
+          },
+        ],
+      },
+    }));
+
+    expect(store.getState().redo()).toBe(false);
+    expect(store.getState().history.future).toHaveLength(0);
+    expect(store.getState().data.issues[ISS_2]).toBeUndefined();
     expect(parseDataState(store.getState().data).ok).toBe(true);
   });
 });

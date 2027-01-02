@@ -636,4 +636,64 @@ describe("Pure domain commands", () => {
       }).patches,
     ).toHaveLength(0);
   });
+
+  it("safely no-ops without throwing on prototype-property issue IDs", () => {
+    const state = createSeededState();
+    const protoId = brandIssueId("__proto__");
+    const toStringId = brandIssueId("toString");
+
+    expect(
+      runCmd(state, createIssueCommand, {
+        id: protoId,
+        title: "Proto issue",
+        now: 100,
+      }).patches,
+    ).toHaveLength(0);
+
+    for (const badId of [protoId, toStringId]) {
+      expect(
+        runCmd(state, updateIssueCommand, {
+          id: badId,
+          patch: { priority: "high" },
+          now: 200,
+        }).patches,
+      ).toHaveLength(0);
+      expect(
+        runCmd(state, moveIssueCommand, {
+          id: badId,
+          status: "done",
+          order: "a0",
+          now: 200,
+        }).patches,
+      ).toHaveLength(0);
+      expect(
+        runCmd(state, bulkUpdateIssuesCommand, {
+          ids: [badId],
+          patch: { priority: "low" },
+          now: 200,
+        }).patches,
+      ).toHaveLength(0);
+      expect(
+        runCmd(state, bulkMoveIssuesCommand, {
+          ids: [badId],
+          status: "done",
+          now: 200,
+        }).patches,
+      ).toHaveLength(0);
+      expect(runCmd(state, deleteIssueCommand, { id: badId }).patches).toHaveLength(0);
+      expect(
+        updateIssueCommand.label(
+          { id: badId, patch: { priority: "high" }, now: 200 },
+          state,
+        ),
+      ).toBe(`Update ${badId}`);
+      expect(
+        moveIssueCommand.label(
+          { id: badId, status: "done", order: "a0", now: 200 },
+          state,
+        ),
+      ).toBe(`Move ${badId} to Done`);
+      expect(deleteIssueCommand.label({ id: badId }, state)).toBe(`Delete ${badId}`);
+    }
+  });
 });

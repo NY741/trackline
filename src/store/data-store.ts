@@ -214,6 +214,20 @@ export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi 
 
       coalesceWindowOpen = false;
       const patchedData = applyPatches(current.data, [...entry.patches]);
+      const seenKeys = new Set<string>();
+      for (const issue of Object.values(patchedData.issues)) {
+        if (seenKeys.has(issue.key)) {
+          set({
+            history: {
+              past: current.history.past,
+              future: [],
+            },
+          });
+          return false;
+        }
+        seenKeys.add(issue.key);
+      }
+
       const nextData = ensureMonotonicNextIssueNumber(patchedData);
       const changeEvent = extractChangeEvent(
         current.data,
@@ -270,6 +284,10 @@ export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi 
         return;
       }
 
+      const remoteIssueKeys = new Set<string>(
+        payload.upsertedIssues.map((iss) => iss.key),
+      );
+
       const nextData = produce<DataState, DataState>(current.data, (draft) => {
         for (const deletedId of payload.deletedIssueIds) {
           if (Object.hasOwn(draft.issues, deletedId)) {
@@ -278,6 +296,10 @@ export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi 
         }
         for (const issue of payload.upsertedIssues) {
           draft.issues[issue.id] = structuredClone(issue);
+          const parsedKey = parseIssueKeyNumber(issue.key);
+          if (parsedKey.ok && parsedKey.value + 1 > draft.nextIssueNumber) {
+            draft.nextIssueNumber = parsedKey.value + 1;
+          }
         }
         if (
           payload.nextIssueNumber !== undefined &&
@@ -290,7 +312,7 @@ export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi 
       coalesceWindowOpen = false;
       set({
         data: nextData,
-        history: pruneConflictingHistory(current.history, touchedIds),
+        history: pruneConflictingHistory(current.history, touchedIds, remoteIssueKeys),
       });
     },
 
