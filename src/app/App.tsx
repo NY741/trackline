@@ -1,6 +1,6 @@
 import { type JSX, useLayoutEffect } from "react";
 
-import { type Theme, useUiStore } from "../store/index.ts";
+import { type Theme, useUiStore } from "../store/ui-store.ts";
 
 export function App(): JSX.Element {
   const theme = useUiStore((state) => state.theme);

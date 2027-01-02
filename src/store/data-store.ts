@@ -24,8 +24,6 @@ import {
   type StoreChangeEvent,
 } from "./history.ts";
 
-enablePatches();
-
 export type StoreStatus = "loading" | "ready" | "memory-only" | "error";
 
 export interface LastMutationSummary {
@@ -85,6 +83,7 @@ function ensureMonotonicNextIssueNumber(data: DataState): DataState {
 }
 
 export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi {
+  enablePatches();
   const clock = options?.clock ?? (() => Date.now());
   const listeners = new Set<StoreChangeListener>();
   let coalesceWindowOpen = false;
@@ -304,7 +303,7 @@ export function createDataStore(options?: CreateDataStoreOptions): DataStoreApi 
   }));
 }
 
-export const dataStore = createDataStore();
+export const dataStore = /* @__PURE__ */ createDataStore();
 
 export function useDataStore<T>(selector: (state: StoreState) => T): T {
   return useStore(dataStore, selector);

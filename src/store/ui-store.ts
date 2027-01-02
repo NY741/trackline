@@ -155,7 +155,7 @@ export function createUiStore(options?: CreateUiStoreOptions): UiStoreApi {
   }));
 }
 
-export const uiStore = createUiStore();
+export const uiStore = /* @__PURE__ */ createUiStore();
 
 export function useUiStore<T>(selector: (state: UiStoreState) => T): T {
   return useStore(uiStore, selector);
