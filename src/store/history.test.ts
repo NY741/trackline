@@ -1,0 +1,171 @@
+import { enablePatches, produceWithPatches } from "immer";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import {
+  brandIssueId,
+  brandLabelId,
+  createEmptyDataState,
+  createIssueCommand,
+  createLabelCommand,
+  type DataState,
+  deleteIssueCommand,
+  updateIssueCommand,
+} from "../domain/index.ts";
+import {
+  COALESCE_WINDOW_MS,
+  createEmptyHistory,
+  extractChangeEvent,
+  HISTORY_LIMIT,
+  type HistoryEntry,
+  pruneConflictingHistory,
+  pushHistoryEntry,
+} from "./history.ts";
+
+beforeAll(() => {
+  enablePatches();
+});
+
+const ISS_1 = brandIssueId("iss-1");
+const ISS_2 = brandIssueId("iss-2");
+const LBL_1 = brandLabelId("lbl-1");
+const LBL_2 = brandLabelId("lbl-2");
+
+describe("Patch history & change extraction", () => {
+  it("classifies nested array removals (removing one label from issue.labelIds) as changedIssueIds, never deletedIssueIds", () => {
+    const state = createEmptyDataState();
+    createLabelCommand.run(state, { id: LBL_1, name: "Bug", color: "red" });
+    createLabelCommand.run(state, { id: LBL_2, name: "UX", color: "blue" });
+    createIssueCommand.run(state, {
+      id: ISS_1,
+      title: "Test label removal",
+      labelIds: [LBL_1, LBL_2],
+      now: 100,
+    });
+
+    const [afterLabelRemoved, removeLabelPatches] = produceWithPatches<
+      DataState,
+      DataState
+    >(state, (draft) => {
+      updateIssueCommand.run(draft, {
+        id: ISS_1,
+        patch: { labelIds: [LBL_1] },
+        now: 200,
+      });
+    });
+
+    const labelRemovalEvent = extractChangeEvent(
+      state,
+      afterLabelRemoved,
+      removeLabelPatches,
+      false,
+    );
+    expect(labelRemovalEvent).toEqual({
+      changedIssueIds: [ISS_1],
+      deletedIssueIds: [],
+      changedLabelIds: [],
+      deletedLabelIds: [],
+      isFullReplace: false,
+    });
+
+    const [afterIssueDeleted, deletePatches] = produceWithPatches<DataState, DataState>(
+      afterLabelRemoved,
+      (draft) => {
+        deleteIssueCommand.run(draft, { id: ISS_1 });
+      },
+    );
+    const deleteEvent = extractChangeEvent(
+      afterLabelRemoved,
+      afterIssueDeleted,
+      deletePatches,
+      false,
+    );
+    expect(deleteEvent.changedIssueIds).toEqual([]);
+    expect(deleteEvent.deletedIssueIds).toEqual([ISS_1]);
+  });
+
+  it("enforces the 100-entry cap, merges coalesced entries in reverse inversePatch order, and prunes remote conflicts", () => {
+    let history = createEmptyHistory();
+
+    for (let i = 0; i < HISTORY_LIMIT + 15; i += 1) {
+      const entry: HistoryEntry = {
+        label: `Edit ${String(i)}`,
+        patches: [{ op: "replace", path: ["nextIssueNumber"], value: i + 2 }],
+        inversePatches: [{ op: "replace", path: ["nextIssueNumber"], value: i + 1 }],
+        issueIds: i % 2 === 0 ? [ISS_1] : [ISS_2],
+        timestamp: i * 2_000,
+      };
+      history = pushHistoryEntry(history, entry, false);
+    }
+
+    expect(history.past).toHaveLength(HISTORY_LIMIT);
+    expect(history.past[0]?.label).toBe("Edit 15");
+
+    // Coalescing reverses inversePatches order
+    let coalesced = createEmptyHistory();
+    coalesced = pushHistoryEntry(
+      coalesced,
+      {
+        label: "Update TRK-1",
+        patches: [{ op: "replace", path: ["issues", ISS_1, "title"], value: "AB" }],
+        inversePatches: [
+          { op: "replace", path: ["issues", ISS_1, "title"], value: "A" },
+        ],
+        issueIds: [ISS_1],
+        timestamp: 1_000,
+        coalesceKey: `${ISS_1}:title`,
+      },
+      true,
+    );
+    coalesced = pushHistoryEntry(
+      coalesced,
+      {
+        label: "Update TRK-1",
+        patches: [{ op: "replace", path: ["issues", ISS_1, "title"], value: "ABC" }],
+        inversePatches: [
+          { op: "replace", path: ["issues", ISS_1, "title"], value: "AB" },
+        ],
+        issueIds: [ISS_1],
+        timestamp: 1_000 + COALESCE_WINDOW_MS,
+        coalesceKey: `${ISS_1}:title`,
+      },
+      true,
+    );
+    expect(coalesced.past).toHaveLength(1);
+    expect(coalesced.past[0]?.patches).toHaveLength(2);
+    expect(coalesced.past[0]?.inversePatches[0]?.value).toBe("AB");
+    expect(coalesced.past[0]?.inversePatches[1]?.value).toBe("A");
+
+    // Remote conflict pruning drops ISS_1 entries from both past and future while keeping ISS_2
+    const withFuture = {
+      past: [
+        {
+          label: "Keep ISS_2",
+          patches: [],
+          inversePatches: [],
+          issueIds: [ISS_2],
+          timestamp: 10,
+        },
+        {
+          label: "Drop batch touching ISS_1",
+          patches: [],
+          inversePatches: [],
+          issueIds: [ISS_2, ISS_1],
+          timestamp: 20,
+        },
+      ],
+      future: [
+        {
+          label: "Drop future ISS_1",
+          patches: [],
+          inversePatches: [],
+          issueIds: [ISS_1],
+          timestamp: 30,
+        },
+      ],
+    };
+
+    const pruned = pruneConflictingHistory(withFuture, new Set([ISS_1]));
+    expect(pruned.past.map((e) => e.label)).toEqual(["Keep ISS_2"]);
+    expect(pruned.future).toHaveLength(0);
+  });
+});
